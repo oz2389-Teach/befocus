@@ -30,16 +30,23 @@ input,textarea{width:100%;font:inherit;padding:12px;border-radius:12px;border:2p
 <h1>בפוקוס</h1>
 <p class="mute" id="streak"></p>
 <div class="row" id="tabs"></div>
+<section id="who"></section>
 <div id="view"></div>
 <section><h2>השבוע שלי</h2><div class="chart" id="chart"></div><p class="mute">ציון הריכוז בשבעת הצ'ק-אינים האחרונים של סוף יום.</p></section>
+<section><details><summary>כניסת מורה</summary>
+<input id="code" type="password" dir="ltr" aria-label="קוד מורה" placeholder="קוד מורה" autocomplete="off">
+<button id="load">הצגת נתוני הכיתה</button><div id="class"></div></details></section>
 <section><details><summary>גיבוי ושחזור</summary>
-<p class="mute">הנתונים נשמרים רק בדפדפן הזה. כדי לעבור מכשיר, מעתיקים את קוד הגיבוי ומדביקים אותו במכשיר החדש.</p>
+<p class="mute">הנתונים נשמרים בדפדפן הזה. למורה נשלח מידע רק בלחיצה על "שליחה למורה". כדי לעבור מכשיר, מעתיקים את קוד הגיבוי ומדביקים אותו במכשיר החדש.</p>
 <textarea id="backup" rows="4" dir="ltr" aria-label="קוד גיבוי"></textarea>
 <div class="row"><button id="exp">העתקת גיבוי</button><button id="imp">שחזור מהקוד</button></div>
 <p class="mute" id="msg" role="status"></p></details></section>
 </main>
 <script>
 const KEY='befocus-v1';
+const API='https://script.google.com/macros/s/AKfycbztpo6cd2_wuYqcXy_6kQUc2lSWDzWxWL1RSUd0OGdBGdDn8Yc3huYwwIT4kzHop-v0/exec';
+let note='',nickDraft='';
+const api=async body=>(await fetch(API,{method:'POST',body:JSON.stringify(body)})).json();
 const BASE=["הטלפון במצב שקט בתיק כל השיעור","ארוחת עשר בלי מסך","הפסקה אחת של שיחה פנים אל פנים","לא פותחים את הנייד בין שיעור לשיעור","התראות כבויות עד סוף היום"];
 const ALTS=["לשתות כוס מים","להתמתח דקה","לדבר דקה עם חבר או חברה","לקחת 5 נשימות איטיות","להסתכל דקה מהחלון"];
 const PLACES=["בתיק","בכיס","בלוקר / עמדת כיתה"];
@@ -58,7 +65,33 @@ function el(tag,text,props){const e=document.createElement(tag);if(text!=null)e.
 function card(title,...kids){const s=el('section');s.append(el('h2',title),...kids);return s}
 function choices(list,sel,fn,cls){const d=el('div',null,{className:cls||'row'});list.forEach(v=>{const b=el('button',v,{onclick:()=>fn(v)});b.setAttribute('aria-pressed',v===sel);d.append(b)});return d}
 function streak(){let n=0,d=new Date();for(let i=0;i<400;i++){const r=S.days[key(d)];if(r&&r.in)n++;else if(i>0&&d.getDay()<5)break;d.setDate(d.getDate()-1)}return n}
+function who(){
+ const w=$('who');w.replaceChildren();
+ if(S.nick){w.append(el('p','הכינוי שלי: '+S.nick));return}
+ const i=el('input',null,{value:nickDraft,maxLength:20,placeholder:'כינוי (לא שם אמיתי)',oninput:e=>nickDraft=e.target.value});i.setAttribute('aria-label','כינוי');
+ w.append(el('h2','בחרו כינוי'),i,el('button','שמירה',{className:'main',onclick:()=>{const x=nickDraft.trim();if(!x)return;S.nick=x;S.id=Date.now().toString(36)+Math.random().toString(36).slice(2,10);save();render()}}));
+}
+async function send(){
+ if(!S.nick){note='קודם בוחרים כינוי, בראש המסך.';render();return}
+ const t=day();note='שולח...';render();
+ try{const r=await api({id:S.id,nick:S.nick,date:key(new Date()),place:t.place,ch:t.ch,done:t.done,caught:t.caught||0,focus:t.focus});if(!r.ok)throw 0;note='נשלח למורה ✓'}catch(e){note='השליחה לא הצליחה. אפשר לנסות שוב.'}
+ render();
+}
+$('load').onclick=async()=>{
+ const box=$('class');box.replaceChildren(el('p','טוען...'));
+ try{const r=await api({action:'teacher',code:$('code').value.trim()});
+  if(!r.ok){box.replaceChildren(el('p','הקוד לא נכון.'));return}
+  const days={};r.rows.forEach(x=>(days[x.date]=days[x.date]||[]).push(x));
+  box.replaceChildren(...Object.keys(days).sort().reverse().slice(0,14).map(d=>{
+   const f=days[d].map(x=>x.focus).filter(v=>v!=='').map(Number),s=el('div');
+   s.append(el('h2',d.split('-').reverse().join('/')),el('p','ריכוז ממוצע: '+(f.length?(f.reduce((a,b)=>a+b,0)/f.length).toFixed(1):'אין')+' · שלחו: '+days[d].length));
+   days[d].forEach(x=>s.append(el('p',x.nick+': ריכוז '+(x.focus===''?'-':x.focus)+', אתגר '+(x.done||'-')+', עצירות '+x.caught,{className:'mute'})));
+   return s}));
+  if(!r.rows.length)box.replaceChildren(el('p','עדיין לא נשלחו נתונים.'));
+ }catch(e){box.replaceChildren(el('p','לא הצלחתי להתחבר לשרת.'))}
+};
 function render(){
+ who();
  document.body.className=mode==='pm'?'eve':'';
  const t=day(),v=$('view');v.replaceChildren();
  $('streak').textContent='רצף ימים: '+streak()+(saved?'':' · הדפדפן חוסם שמירה');
@@ -77,6 +110,7 @@ function render(){
   v.append(card('הצלחת לעמוד באתגר של היום?',choices(['כן','חלקית','לא'],t.done,x=>set({done:x,in:true}))));
   v.append(card('כמה ריכוז היה היום? (1 עד 10)',choices([1,2,3,4,5,6,7,8,9,10],t.focus,n=>set({focus:n,in:true}),'ten')));
   if(t.focus)v.append(card('נסיעה טובה הביתה! 🚌',el('p','עצרת רגע ושמת לב. גם יום חלקי נחשב.')));
+  if(t.focus)v.append(card('שליחה למורה',el('p','נשלחים: הכינוי, התאריך, מקום הטלפון, האתגר, העמידה בו, מספר העצירות וציון הריכוז.',{className:'mute'}),el('button','שליחה למורה',{className:'main big',onclick:send}),el('p',note)));
  }
  const last=Object.keys(S.days).filter(k=>S.days[k].focus).sort().slice(-7);
  $('chart').replaceChildren(...(last.length?last.map(k=>{const f=+S.days[k].focus||0,c=el('div',null,{className:'col'}),b=el('div',null,{className:'bar'});b.style.height=f*10+'px';c.append(el('div',f),b,el('div',k.slice(8)+'/'+k.slice(5,7)));return c}):[el('p','עדיין אין נתונים.',{className:'mute'})]));
@@ -84,8 +118,8 @@ function render(){
 $('exp').onclick=async()=>{$('backup').value=JSON.stringify(S);try{await navigator.clipboard.writeText($('backup').value);$('msg').textContent='הועתק.'}catch(e){$('backup').select();$('msg').textContent='מסמנים ומעתיקים ידנית.'}};
 $('imp').onclick=()=>{try{const x=JSON.parse($('backup').value);if(!x.days||!Array.isArray(x.mine))throw 0;S=x;save();render();$('msg').textContent='שוחזר.'}catch(e){$('msg').textContent='הקוד לא תקין.'}};
 render();
-window.claude?.hot?.snapshot?.(()=>({mode,draft}));
-const boot=d=>{if(d&&d.mode){mode=d.mode;draft=d.draft||'';render()}};
+window.claude?.hot?.snapshot?.(()=>({mode,draft,nickDraft}));
+const boot=d=>{if(d&&d.mode){mode=d.mode;draft=d.draft||'';nickDraft=d.nickDraft||'';render()}};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 </script>
 </body>
