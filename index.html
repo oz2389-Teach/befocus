@@ -157,6 +157,14 @@ $('load').onclick=async()=>{
  }catch(e){box.replaceChildren(el('p','לא הצלחתי להתחבר לשרת.'))}
 };
 const dress=(c,cls,icon)=>{c.className=cls;c.querySelector('h2').prepend(el('span',icon,{className:'ic',ariaHidden:'true'}));return c};
+function stopCard(t,v){
+  const c=card('רגע של עצירה',el('button','✋ תפסתי את עצמי!',{className:'stop',onclick:()=>{asking=true;alt='';set({caught:(t.caught||0)+1,in:true,ch:current()})}}),el('p','היום: '+(t.caught||0)+' עצירות'));
+  c.querySelector('h2').after(el('p','פתחתם את הנייד מהרגל? לחצו כאן.',{className:'mute'}));
+  if(asking)c.append(el('p','למה פתחת אותי?'),choices(WHY,null,w=>{asking=false;alt=ALTS[Math.floor(Math.random()*ALTS.length)];set({why:(day().why||[]).concat(w)})}));
+  if(alt)c.append(el('p','במקום זה, דקה-שתיים: '+alt));
+  c.className='c3';c.append(el('img',null,{src:ICON.leaf,alt:'',className:'leaf'}));
+  v.append(c);
+}
 function render(){
  who();
  document.body.className=sel!==SUM&&mode==='pm'?'eve':'';
@@ -171,19 +179,15 @@ function render(){
   const g=el('section',null,{className:'goal'}),tx=el('div');
   tx.append(el('h2','האתגר של יום '+DAYS[sel]),el('p',current()));
   g.append(tx,el('img',null,{src:ICON.target,alt:''}));v.append(g);
+  stopCard(t,v);
   const pc=card('איפה הטלפון יהיה?',choices(PLACES,t.place,p=>set({place:p,ch:current(),in:true}),'row places'));pc.className='c2';
   pc.querySelectorAll('button').forEach((b,i)=>b.prepend(el('img',null,{src:ICON.pl[i],alt:''})));v.append(pc);
-  const c=card('רגע של עצירה',el('button','✋ תפסתי את עצמי!',{className:'stop',onclick:()=>{asking=true;alt='';set({caught:(t.caught||0)+1,in:true,ch:current()})}}),el('p','היום: '+(t.caught||0)+' עצירות'));
-  c.querySelector('h2').after(el('p','פתחתם את הנייד מהרגל? לחצו כאן.',{className:'mute'}));
-  if(asking)c.append(el('p','למה פתחת אותי?'),choices(WHY,null,w=>{asking=false;alt=ALTS[Math.floor(Math.random()*ALTS.length)];set({why:(day().why||[]).concat(w)})}));
-  if(alt)c.append(el('p','במקום זה, דקה-שתיים: '+alt));
-  c.className='c3';c.append(el('img',null,{src:ICON.leaf,alt:'',className:'leaf'}));
-  v.append(c);
  }else{
   const n3=[t.done,t.feel,t.focus].filter(Boolean).length,bar=el('section',null,{className:'steps k4'}),tr=el('div',null,{className:'track'}),fill=el('div');
   fill.style.width=n3/3*100+'%';tr.append(fill);
   bar.append(el('p',n3<3?'ענית על '+n3+' מתוך 3 שאלות':note.includes('✓')?'הכול נשלח, כל הכבוד!':'ענית על הכול. נשאר ללחוץ "שליחה למורה" למטה'),tr);v.append(bar);
   v.append(dress(card('מה היה בבוקר',el('p','האתגר: '+current()),el('p','✋ עצירות: '+(t.caught||0))),'k1','🌤️'));
+  stopCard(t,v);
   v.append(dress(card('הצלחת לעמוד באתגר של היום?',choices(['כן','חלקית','לא'],t.done,x=>set({done:x,ch:current(),in:true}))),'k2','🎯'));
   const n=el('input',null,{value:t.note||'',maxLength:200,placeholder:'כמה מילים (לא חובה, בלי פרטים אישיים)',oninput:e=>{S.days[dkey()]={...day(),note:e.target.value,ch:current(),in:true};save()}});n.setAttribute('aria-label','איך היה');
   const fc=choices(['היה קל','בסדר','היה קשה'],t.feel,x=>set({feel:x,ch:current(),in:true}),'row faces');
