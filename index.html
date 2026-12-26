@@ -47,7 +47,7 @@ const KEY='befocus-v1';
 const API='https://script.google.com/macros/s/AKfycbztpo6cd2_wuYqcXy_6kQUc2lSWDzWxWL1RSUd0OGdBGdDn8Yc3huYwwIT4kzHop-v0/exec';
 let note='',nickDraft='';
 const api=async body=>(await fetch(API,{method:'POST',body:JSON.stringify(body)})).json();
-const BASE=["הטלפון במצב שקט בתיק כל השיעור","ארוחת עשר בלי מסך","הפסקה אחת של שיחה פנים אל פנים","לא פותחים את הנייד בין שיעור לשיעור","התראות כבויות עד סוף היום"];
+const BASE=["הטלפון במצב שקט בתיק כל השיעור","ארוחת עשר בלי מסך","הפסקה אחת של שיחה פנים אל פנים","לא פותחים את הנייד בין שיעור לשיעור","התראות כבויות עד סוף היום","הפסקה אחת בחוץ בלי טלפון","לפני שפותחים את הנייד: נשימה אחת ושאלה למה"];
 const ALTS=["לשתות כוס מים","להתמתח דקה","לדבר דקה עם חבר או חברה","לקחת 5 נשימות איטיות","להסתכל דקה מהחלון"];
 const PLACES=["בתיק","בכיס","בלוקר / עמדת כיתה"];
 const WHY=["שעמום","הודעה","הרגל","הפסקה"];
@@ -55,11 +55,10 @@ let S={days:{},mine:[]},saved=true;
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.days)S=x}catch(e){saved=false}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){saved=false}};
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-let mode=new Date().getHours()<12?'am':'pm', asking=false, alt='', draft='';
+let mode=new Date().getHours()<12?'am':'pm', asking=false, alt='';
 const day=()=>S.days[key(new Date())]||{};
 const set=o=>{S.days[key(new Date())]={...day(),...o};save();render()};
-const all=()=>BASE.concat(S.mine);
-const current=()=>day().ch||all()[new Date().getDate()%all().length];
+const current=()=>day().ch||BASE[new Date().getDay()];
 const $=id=>document.getElementById(id);
 function el(tag,text,props){const e=document.createElement(tag);if(text!=null)e.textContent=text;Object.assign(e,props||{});return e}
 function card(title,...kids){const s=el('section');s.append(el('h2',title),...kids);return s}
@@ -74,7 +73,7 @@ function who(){
 async function send(){
  if(!S.nick){note='קודם בוחרים כינוי, בראש המסך.';render();return}
  const t=day();note='שולח...';render();
- try{const r=await api({id:S.id,nick:S.nick,date:key(new Date()),place:t.place,ch:t.ch,done:t.done,caught:t.caught||0,focus:t.focus});if(!r.ok)throw 0;note='נשלח למורה ✓'}catch(e){note='השליחה לא הצליחה. אפשר לנסות שוב.'}
+ try{const r=await api({id:S.id,nick:S.nick,date:key(new Date()),place:t.place,ch:t.ch,done:t.done,feel:t.feel,note:t.note,caught:t.caught||0,focus:t.focus});if(!r.ok)throw 0;note='נשלח למורה ✓'}catch(e){note='השליחה לא הצליחה. אפשר לנסות שוב.'}
  render();
 }
 $('load').onclick=async()=>{
@@ -85,7 +84,7 @@ $('load').onclick=async()=>{
   box.replaceChildren(...Object.keys(days).sort().reverse().slice(0,14).map(d=>{
    const f=days[d].map(x=>x.focus).filter(v=>v!=='').map(Number),s=el('div');
    s.append(el('h2',d.split('-').reverse().join('/')),el('p','ריכוז ממוצע: '+(f.length?(f.reduce((a,b)=>a+b,0)/f.length).toFixed(1):'אין')+' · שלחו: '+days[d].length));
-   days[d].forEach(x=>s.append(el('p',x.nick+': ריכוז '+(x.focus===''?'-':x.focus)+', אתגר '+(x.done||'-')+', עצירות '+x.caught,{className:'mute'})));
+   days[d].forEach(x=>s.append(el('p',x.nick+': ריכוז '+(x.focus===''?'-':x.focus)+', עמידה '+(x.done||'-')+', '+(x.feel||'-')+', עצירות '+x.caught+(x.note?' · '+x.note:''),{className:'mute'})));
    return s}));
   if(!r.rows.length)box.replaceChildren(el('p','עדיין לא נשלחו נתונים.'));
  }catch(e){box.replaceChildren(el('p','לא הצלחתי להתחבר לשרת.'))}
@@ -97,20 +96,20 @@ function render(){
  $('streak').textContent='רצף ימים: '+streak()+(saved?'':' · הדפדפן חוסם שמירה');
  $('tabs').replaceChildren(...[['am','☀️ פתיחת יום'],['pm','🌙 סוף יום']].map(([m,l])=>{const b=el('button',l,{onclick:()=>{mode=m;render()}});b.setAttribute('aria-pressed',mode===m);return b}));
  if(mode==='am'){
-  v.append(card('האתגר להיום',el('p',current()),el('button','אתגר אחר',{onclick:()=>set({ch:all()[(all().indexOf(current())+1)%all().length]})})));
+  v.append(card('האתגר להיום',el('p',current()),el('button','אתגר אחר',{onclick:()=>set({ch:BASE[(BASE.indexOf(current())+1)%BASE.length]})})));
   v.append(card('איפה הטלפון יהיה?',choices(PLACES,t.place,p=>set({place:p,ch:current(),in:true}))));
   const c=card('רגע של עצירה',el('button','✋ תפסתי את עצמי',{className:'main big',onclick:()=>{asking=true;alt='';set({caught:(t.caught||0)+1,in:true,ch:current()})}}),el('p','היום: '+(t.caught||0)+' עצירות'));
   if(asking)c.append(el('p','למה פתחת אותי?'),choices(WHY,null,w=>{asking=false;alt=ALTS[Math.floor(Math.random()*ALTS.length)];set({why:(day().why||[]).concat(w)})}));
   if(alt)c.append(el('p','במקום זה, דקה-שתיים: '+alt));
   v.append(c);
-  const i=el('input',null,{value:draft,maxLength:80,placeholder:'רעיון לאתגר',oninput:e=>draft=e.target.value});i.setAttribute('aria-label','רעיון לאתגר');
-  v.append(card('רעיון משלי לאתגר',i,el('button','הוספה',{onclick:()=>{const x=draft.trim();if(x&&!all().includes(x)){S.mine.push(x);draft='';save();render()}}}),el('p','הרעיון נוסף למאגר במכשיר הזה.',{className:'mute'})));
  }else{
-  v.append(card('מה היה בבוקר',el('p','האתגר: '+(t.ch||'לא נבחר הבוקר, זה בסדר')),el('p','עצירות: '+(t.caught||0))));
-  v.append(card('הצלחת לעמוד באתגר של היום?',choices(['כן','חלקית','לא'],t.done,x=>set({done:x,in:true}))));
+  v.append(card('מה היה בבוקר',el('p','האתגר: '+current()),el('p','עצירות: '+(t.caught||0))));
+  v.append(card('הצלחת לעמוד באתגר של היום?',choices(['כן','חלקית','לא'],t.done,x=>set({done:x,ch:current(),in:true}))));
+  const n=el('input',null,{value:t.note||'',maxLength:200,placeholder:'כמה מילים (לא חובה, בלי פרטים אישיים)',oninput:e=>{S.days[key(new Date())]={...day(),note:e.target.value,ch:current(),in:true};save()}});n.setAttribute('aria-label','איך היה');
+  v.append(card('איך היה לך להתנסות באתגר?',choices(['היה קל','בסדר','היה קשה'],t.feel,x=>set({feel:x,ch:current(),in:true})),el('p',''),n));
   v.append(card('כמה ריכוז היה היום? (1 עד 10)',choices([1,2,3,4,5,6,7,8,9,10],t.focus,n=>set({focus:n,in:true}),'ten')));
   if(t.focus)v.append(card('נסיעה טובה הביתה! 🚌',el('p','עצרת רגע ושמת לב. גם יום חלקי נחשב.')));
-  if(t.focus)v.append(card('שליחה למורה',el('p','נשלחים: הכינוי, התאריך, מקום הטלפון, האתגר, העמידה בו, מספר העצירות וציון הריכוז.',{className:'mute'}),el('button','שליחה למורה',{className:'main big',onclick:send}),el('p',note)));
+  if(t.focus)v.append(card('שליחה למורה',el('p','נשלחים: הכינוי, התאריך, מקום הטלפון, האתגר, העמידה בו, איך היה ומה שכתבת, מספר העצירות וציון הריכוז.',{className:'mute'}),el('button','שליחה למורה',{className:'main big',onclick:send}),el('p',note)));
  }
  const last=Object.keys(S.days).filter(k=>S.days[k].focus).sort().slice(-7);
  $('chart').replaceChildren(...(last.length?last.map(k=>{const f=+S.days[k].focus||0,c=el('div',null,{className:'col'}),b=el('div',null,{className:'bar'});b.style.height=f*10+'px';c.append(el('div',f),b,el('div',k.slice(8)+'/'+k.slice(5,7)));return c}):[el('p','עדיין אין נתונים.',{className:'mute'})]));
@@ -118,8 +117,8 @@ function render(){
 $('exp').onclick=async()=>{$('backup').value=JSON.stringify(S);try{await navigator.clipboard.writeText($('backup').value);$('msg').textContent='הועתק.'}catch(e){$('backup').select();$('msg').textContent='מסמנים ומעתיקים ידנית.'}};
 $('imp').onclick=()=>{try{const x=JSON.parse($('backup').value);if(!x.days||!Array.isArray(x.mine))throw 0;S=x;save();render();$('msg').textContent='שוחזר.'}catch(e){$('msg').textContent='הקוד לא תקין.'}};
 render();
-window.claude?.hot?.snapshot?.(()=>({mode,draft,nickDraft}));
-const boot=d=>{if(d&&d.mode){mode=d.mode;draft=d.draft||'';nickDraft=d.nickDraft||'';render()}};
+window.claude?.hot?.snapshot?.(()=>({mode,nickDraft}));
+const boot=d=>{if(d&&d.mode){mode=d.mode;nickDraft=d.nickDraft||'';render()}};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 </script>
 </body>
