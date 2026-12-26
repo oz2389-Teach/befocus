@@ -56,6 +56,12 @@ h2 .ic{display:inline-grid;place-items:center;width:40px;height:40px;margin-inli
 .steps{position:sticky;top:8px;z-index:2}
 .track{height:12px;border-radius:8px;background:#ffffff22;overflow:hidden}
 .track div{height:100%;background:#ffc233;border-radius:8px}
+#days{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:-6px 0 10px;position:relative}
+#days button{background:var(--btn);font-weight:700;padding:6px}
+#days button[aria-pressed=true]{background:var(--acc);border-color:#ffe08a;color:#111a4d}
+#days button:disabled{opacity:.55;cursor:default}
+#tabs{margin-top:0!important}
+.row[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -64,14 +70,15 @@ h2 .ic{display:inline-grid;place-items:center;width:40px;height:40px;margin-inli
 <p><b>בבוקר</b> מקבלים אתגר קטן ליום ובוחרים איפה יהיה הטלפון.</p>
 <p><b>במהלך היום</b>, כשמוצאים את עצמכם פותחים את הנייד מהרגל, לוחצים "תפסתי את עצמי".</p>
 <p><b>בסוף היום</b> עונים על כמה שאלות. מה שנמצא בטלפון נשאר אצלכם, ורק לחיצה על "שליחה למורה" שולחת את הכינוי ואת מה שמילאתם.</p>
+<p>ממלאים מיום ראשון עד חמישי, ובלשונית <b>סיכום</b> מחכה לכם סיכום השבוע.</p>
 <button id="go" class="main big">מתחילים</button></section></div>
 <div id="app">
 <header><h1 id="hello">בוקר טוב!</h1><p id="streak"></p></header>
 <main>
+<div id="days" role="group" aria-label="ימי השבוע"></div>
 <div class="row" id="tabs"></div>
 <section id="who"></section>
 <div id="view"></div>
-<section><h2>השבוע שלי</h2><div class="chart" id="chart"></div><p class="mute">ציון הריכוז בשבעת הצ'ק-אינים האחרונים של סוף יום.</p></section>
 <section id="teacher" hidden><h2>כניסת מורה</h2>
 <input id="code" type="password" dir="ltr" aria-label="קוד מורה" placeholder="קוד מורה" autocomplete="off">
 <button id="load">הצגת נתוני הכיתה</button><div id="class"></div></section>
@@ -98,9 +105,27 @@ try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.days)S=x}catch(e){save
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){saved=false}};
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let mode=new Date().getHours()<12?'am':'pm', asking=false, alt='';
-const day=()=>S.days[key(new Date())]||{};
-const set=o=>{S.days[key(new Date())]={...day(),...o};save();render()};
-const current=()=>day().ch||BASE[new Date().getDay()];
+const DAYS=['ראשון','שני','שלישי','רביעי','חמישי'],SUM=5,TODAY=new Date().getDay();
+// Sunday to Thursday of this week; on Friday and Saturday the week that just ended
+const dateOf=i=>{const d=new Date();d.setDate(d.getDate()-d.getDay()+i);return d};
+let sel=TODAY<5?TODAY:4;
+const dkey=()=>key(dateOf(sel));
+const day=()=>S.days[dkey()]||{};
+const set=o=>{S.days[dkey()]={...day(),...o};save();render()};
+const current=()=>day().ch||BASE[sel];
+function pick(i){sel=i;note='';asking=false;alt='';if(i<5)mode=i===TODAY&&new Date().getHours()<12||!(S.days[key(dateOf(i))]||{}).place?'am':'pm';render()}
+function summary(v){
+ const list=DAYS.map((n,i)=>({n,i,r:S.days[key(dateOf(i))]||{}}));
+ const full=list.filter(x=>x.r.focus),avg=full.length?(full.reduce((a,x)=>a+x.r.focus,0)/full.length).toFixed(1):'-';
+ const stops=list.reduce((a,x)=>a+(x.r.caught||0),0),won=list.filter(x=>x.r.done==='כן').length,half=list.filter(x=>x.r.done==='חלקית').length;
+ const top=card('סיכום השבוע שלי',el('p','ימים שהושלמו: '+full.length+' מתוך 5'),el('p','ריכוז ממוצע: '+avg),el('p','עצירות "תפסתי את עצמי": '+stops),el('p','אתגרים: '+won+' הצלחות, '+half+' חלקיות'),
+  el('p',full.length===5?'השלמת שבוע שלם, כל הכבוד! 🎉':full.length?'כל יום שמילאת נחשב. ממשיכים!':'הסיכום יתמלא כשתענו על שאלות הערב.'));
+ v.append(dress(top,'k5','🏆'));
+ const ch=el('div',null,{className:'chart'});
+ list.forEach(x=>{const f=x.r.focus||0,c=el('div',null,{className:'col'}),b=el('div',null,{className:'bar'});b.style.height=f*10+'px';c.append(el('div',f||'-'),b,el('div',x.n));ch.append(c)});
+ v.append(dress(card('הריכוז שלי לאורך השבוע',ch),'k4','📈'));
+ list.filter(x=>Object.keys(x.r).length).forEach(x=>v.append(card('יום '+x.n,el('p',x.r.ch||BASE[x.i]),el('p','עמידה: '+(x.r.done||'-')+' · '+(x.r.feel||'-')+' · ריכוז: '+(x.r.focus||'-')+' · עצירות: '+(x.r.caught||0),{className:'mute'}),...(x.r.note?[el('p','"'+x.r.note+'"',{className:'mute'})]:[]))));
+}
 const $=id=>document.getElementById(id);
 function el(tag,text,props){const e=document.createElement(tag);if(text!=null)e.textContent=text;Object.assign(e,props||{});return e}
 function card(title,...kids){const s=el('section');s.append(el('h2',title),...kids);return s}
@@ -114,8 +139,8 @@ function who(){
 }
 async function send(){
  if(!S.nick){note='קודם בוחרים כינוי, בראש המסך.';render();return}
- const t=day();note='שולח...';render();
- try{const r=await api({id:S.id,nick:S.nick,date:key(new Date()),place:t.place,ch:t.ch,done:t.done,feel:t.feel,note:t.note,caught:t.caught||0,focus:t.focus});if(!r.ok)throw 0;note='נשלח למורה ✓'}catch(e){note='השליחה לא הצליחה. אפשר לנסות שוב.'}
+ const t=day(),date=dkey();note='שולח...';render();
+ try{const r=await api({id:S.id,nick:S.nick,date,place:t.place,ch:t.ch,done:t.done,feel:t.feel,note:t.note,caught:t.caught||0,focus:t.focus});if(!r.ok)throw 0;note='נשלח למורה ✓'}catch(e){note='השליחה לא הצליחה. אפשר לנסות שוב.'}
  render();
 }
 $('load').onclick=async()=>{
@@ -134,14 +159,17 @@ $('load').onclick=async()=>{
 const dress=(c,cls,icon)=>{c.className=cls;c.querySelector('h2').prepend(el('span',icon,{className:'ic',ariaHidden:'true'}));return c};
 function render(){
  who();
- document.body.className=mode==='pm'?'eve':'';
- $('hello').textContent=mode==='am'?'בוקר טוב!':'סוף יום טוב!';
+ document.body.className=sel!==SUM&&mode==='pm'?'eve':'';
+ $('hello').textContent=sel===SUM?'השבוע שלי':mode==='am'?'בוקר טוב!':'ערב טוב!';
+ $('days').replaceChildren(...DAYS.concat('📊 סיכום').map((n,i)=>{const done=i<SUM&&(S.days[key(dateOf(i))]||{}).focus;const b=el('button',n+(done?' ✓':''),{onclick:()=>pick(i),disabled:i<SUM&&TODAY<5&&i>TODAY});b.setAttribute('aria-pressed',sel===i);return b}));
  const t=day(),v=$('view');v.replaceChildren();
  $('streak').textContent='רצף ימים: '+streak()+(saved?'':' · הדפדפן חוסם שמירה');
- $('tabs').replaceChildren(...[['am','☀️ פתיחת יום'],['pm','🌙 סוף יום']].map(([m,l])=>{const b=el('button',l,{onclick:()=>{mode=m;render()}});b.setAttribute('aria-pressed',mode===m);return b}));
- if(mode==='am'){
+ $('tabs').replaceChildren(...[['am','☀️ בוקר'],['pm','🌙 ערב']].map(([m,l])=>{const b=el('button',l,{onclick:()=>{mode=m;render()}});b.setAttribute('aria-pressed',mode===m);return b}));
+ $('tabs').hidden=sel===SUM;
+ if(sel===SUM)summary(v);
+ else if(mode==='am'){
   const g=el('section',null,{className:'goal'}),tx=el('div');
-  tx.append(el('h2','האתגר להיום'),el('p',current()),el('button','אתגר אחר',{onclick:()=>set({ch:BASE[(BASE.indexOf(current())+1)%BASE.length]})}));
+  tx.append(el('h2','האתגר של יום '+DAYS[sel]),el('p',current()),el('button','אתגר אחר',{onclick:()=>set({ch:BASE[(BASE.indexOf(current())+1)%BASE.length]})}));
   g.append(tx,el('img',null,{src:ICON.target,alt:''}));v.append(g);
   const pc=card('איפה הטלפון יהיה?',choices(PLACES,t.place,p=>set({place:p,ch:current(),in:true}),'row places'));pc.className='c2';
   pc.querySelectorAll('button').forEach((b,i)=>b.prepend(el('img',null,{src:ICON.pl[i],alt:''})));v.append(pc);
@@ -157,7 +185,7 @@ function render(){
   bar.append(el('p',n3<3?'ענית על '+n3+' מתוך 3 שאלות':note.includes('✓')?'הכול נשלח, כל הכבוד!':'ענית על הכול. נשאר ללחוץ "שליחה למורה" למטה'),tr);v.append(bar);
   v.append(dress(card('מה היה בבוקר',el('p','האתגר: '+current()),el('p','✋ עצירות: '+(t.caught||0))),'k1','🌤️'));
   v.append(dress(card('הצלחת לעמוד באתגר של היום?',choices(['כן','חלקית','לא'],t.done,x=>set({done:x,ch:current(),in:true}))),'k2','🎯'));
-  const n=el('input',null,{value:t.note||'',maxLength:200,placeholder:'כמה מילים (לא חובה, בלי פרטים אישיים)',oninput:e=>{S.days[key(new Date())]={...day(),note:e.target.value,ch:current(),in:true};save()}});n.setAttribute('aria-label','איך היה');
+  const n=el('input',null,{value:t.note||'',maxLength:200,placeholder:'כמה מילים (לא חובה, בלי פרטים אישיים)',oninput:e=>{S.days[dkey()]={...day(),note:e.target.value,ch:current(),in:true};save()}});n.setAttribute('aria-label','איך היה');
   const fc=choices(['היה קל','בסדר','היה קשה'],t.feel,x=>set({feel:x,ch:current(),in:true}),'row faces');
   fc.querySelectorAll('button').forEach((b,i)=>b.prepend(el('span',['😌','🙂','😅'][i],{ariaHidden:'true'})));
   v.append(dress(card('איך היה לך להתנסות באתגר?',fc,el('p',''),n),'k3','💬'));
@@ -165,8 +193,6 @@ function render(){
   if(t.focus)v.append(dress(card('נסיעה טובה הביתה!',el('p','עצרת רגע ושמת לב. גם יום חלקי נחשב.')),'k5','🚌'));
   if(t.focus)v.append(dress(card('שליחה למורה',el('p','נשלחים: הכינוי, התאריך, מקום הטלפון, האתגר, העמידה בו, איך היה ומה שכתבת, מספר העצירות וציון הריכוז.',{className:'mute'}),el('button','שליחה למורה',{className:'main big',onclick:send}),el('p',note)),'k1','📨'));
  }
- const last=Object.keys(S.days).filter(k=>S.days[k].focus).sort().slice(-7);
- $('chart').replaceChildren(...(last.length?last.map(k=>{const f=+S.days[k].focus||0,c=el('div',null,{className:'col'}),b=el('div',null,{className:'bar'});b.style.height=f*10+'px';c.append(el('div',f),b,el('div',k.slice(8)+'/'+k.slice(5,7)));return c}):[el('p','עדיין אין נתונים.',{className:'mute'})]));
 }
 $('exp').onclick=async()=>{$('backup').value=JSON.stringify(S);try{await navigator.clipboard.writeText($('backup').value);$('msg').textContent='הועתק.'}catch(e){$('backup').select();$('msg').textContent='מסמנים ומעתיקים ידנית.'}};
 $('imp').onclick=()=>{try{const x=JSON.parse($('backup').value);if(!x.days||!Array.isArray(x.mine))throw 0;S=x;save();render();$('msg').textContent='שוחזר.'}catch(e){$('msg').textContent='הקוד לא תקין.'}};
@@ -175,8 +201,8 @@ const teacher=()=>{const on=location.hash==='#teacher';$('teacher').hidden=!on;i
 addEventListener('hashchange',teacher);teacher();
 $('intro').hidden=!!S.seen||location.hash==='#teacher';
 $('go').onclick=()=>{S.seen=true;save();$('intro').hidden=true};
-window.claude?.hot?.snapshot?.(()=>({mode,nickDraft}));
-const boot=d=>{if(d&&d.mode){mode=d.mode;nickDraft=d.nickDraft||'';render()}};
+window.claude?.hot?.snapshot?.(()=>({mode,nickDraft,sel}));
+const boot=d=>{if(d&&d.mode){mode=d.mode;nickDraft=d.nickDraft||'';sel=d.sel??sel;render()}};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 </script>
 </body>
