@@ -50,9 +50,21 @@ h2 .ic{display:inline-grid;place-items:center;width:40px;height:40px;margin-inli
 .faces button{display:flex;flex-direction:column;align-items:center;flex:1 1 0;padding:10px 4px}.faces span{font-size:34px}
 .ten button{border-radius:50%;aspect-ratio:1;padding:0;min-height:0}
 .col{max-width:64px}.chart{justify-content:center}
+.veil{position:fixed;inset:0;background:#0b0e24cc;display:grid;place-items:center;padding:16px;z-index:9;overflow:auto}
+.veil[hidden],#teacher[hidden]{display:none}
+.veil section{max-width:420px;margin:0}
+.steps{position:sticky;top:8px;z-index:2}
+.track{height:12px;border-radius:8px;background:#ffffff22;overflow:hidden}
+.track div{height:100%;background:#ffc233;border-radius:8px}
 </style>
 </head>
 <body>
+<div id="intro" class="veil" role="dialog" aria-modal="true" aria-labelledby="introT" hidden><section>
+<h2 id="introT">ברוכים הבאים לבפוקוס 👋</h2>
+<p><b>בבוקר</b> מקבלים אתגר קטן ליום ובוחרים איפה יהיה הטלפון.</p>
+<p><b>במהלך היום</b>, כשמוצאים את עצמכם פותחים את הנייד מהרגל, לוחצים "תפסתי את עצמי".</p>
+<p><b>בסוף היום</b> עונים על כמה שאלות. מה שנמצא בטלפון נשאר אצלכם, ורק לחיצה על "שליחה למורה" שולחת את הכינוי ואת מה שמילאתם.</p>
+<button id="go" class="main big">מתחילים</button></section></div>
 <div id="app">
 <header><h1 id="hello">בוקר טוב!</h1><p id="streak"></p></header>
 <main>
@@ -60,9 +72,9 @@ h2 .ic{display:inline-grid;place-items:center;width:40px;height:40px;margin-inli
 <section id="who"></section>
 <div id="view"></div>
 <section><h2>השבוע שלי</h2><div class="chart" id="chart"></div><p class="mute">ציון הריכוז בשבעת הצ'ק-אינים האחרונים של סוף יום.</p></section>
-<section><details><summary>כניסת מורה</summary>
+<section id="teacher" hidden><h2>כניסת מורה</h2>
 <input id="code" type="password" dir="ltr" aria-label="קוד מורה" placeholder="קוד מורה" autocomplete="off">
-<button id="load">הצגת נתוני הכיתה</button><div id="class"></div></details></section>
+<button id="load">הצגת נתוני הכיתה</button><div id="class"></div></section>
 <section><details><summary>גיבוי ושחזור</summary>
 <p class="mute">הנתונים נשמרים בדפדפן הזה. למורה נשלח מידע רק בלחיצה על "שליחה למורה". כדי לעבור מכשיר, מעתיקים את קוד הגיבוי ומדביקים אותו במכשיר החדש.</p>
 <textarea id="backup" rows="4" dir="ltr" aria-label="קוד גיבוי"></textarea>
@@ -134,11 +146,15 @@ function render(){
   const pc=card('איפה הטלפון יהיה?',choices(PLACES,t.place,p=>set({place:p,ch:current(),in:true}),'row places'));pc.className='c2';
   pc.querySelectorAll('button').forEach((b,i)=>b.prepend(el('img',null,{src:ICON.pl[i],alt:''})));v.append(pc);
   const c=card('רגע של עצירה',el('button','✋ תפסתי את עצמי!',{className:'stop',onclick:()=>{asking=true;alt='';set({caught:(t.caught||0)+1,in:true,ch:current()})}}),el('p','היום: '+(t.caught||0)+' עצירות'));
+  c.querySelector('h2').after(el('p','פתחתם את הנייד מהרגל? לחצו כאן.',{className:'mute'}));
   if(asking)c.append(el('p','למה פתחת אותי?'),choices(WHY,null,w=>{asking=false;alt=ALTS[Math.floor(Math.random()*ALTS.length)];set({why:(day().why||[]).concat(w)})}));
   if(alt)c.append(el('p','במקום זה, דקה-שתיים: '+alt));
   c.className='c3';c.append(el('img',null,{src:ICON.leaf,alt:'',className:'leaf'}));
   v.append(c);
  }else{
+  const n3=[t.done,t.feel,t.focus].filter(Boolean).length,bar=el('section',null,{className:'steps k4'}),tr=el('div',null,{className:'track'}),fill=el('div');
+  fill.style.width=n3/3*100+'%';tr.append(fill);
+  bar.append(el('p',n3<3?'ענית על '+n3+' מתוך 3 שאלות':note.includes('✓')?'הכול נשלח, כל הכבוד!':'ענית על הכול. נשאר ללחוץ "שליחה למורה" למטה'),tr);v.append(bar);
   v.append(dress(card('מה היה בבוקר',el('p','האתגר: '+current()),el('p','✋ עצירות: '+(t.caught||0))),'k1','🌤️'));
   v.append(dress(card('הצלחת לעמוד באתגר של היום?',choices(['כן','חלקית','לא'],t.done,x=>set({done:x,ch:current(),in:true}))),'k2','🎯'));
   const n=el('input',null,{value:t.note||'',maxLength:200,placeholder:'כמה מילים (לא חובה, בלי פרטים אישיים)',oninput:e=>{S.days[key(new Date())]={...day(),note:e.target.value,ch:current(),in:true};save()}});n.setAttribute('aria-label','איך היה');
@@ -155,6 +171,10 @@ function render(){
 $('exp').onclick=async()=>{$('backup').value=JSON.stringify(S);try{await navigator.clipboard.writeText($('backup').value);$('msg').textContent='הועתק.'}catch(e){$('backup').select();$('msg').textContent='מסמנים ומעתיקים ידנית.'}};
 $('imp').onclick=()=>{try{const x=JSON.parse($('backup').value);if(!x.days||!Array.isArray(x.mine))throw 0;S=x;save();render();$('msg').textContent='שוחזר.'}catch(e){$('msg').textContent='הקוד לא תקין.'}};
 render();
+const teacher=()=>{const on=location.hash==='#teacher';$('teacher').hidden=!on;if(on)$('teacher').scrollIntoView()};
+addEventListener('hashchange',teacher);teacher();
+$('intro').hidden=!!S.seen||location.hash==='#teacher';
+$('go').onclick=()=>{S.seen=true;save();$('intro').hidden=true};
 window.claude?.hot?.snapshot?.(()=>({mode,nickDraft}));
 const boot=d=>{if(d&&d.mode){mode=d.mode;nickDraft=d.nickDraft||'';render()}};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
